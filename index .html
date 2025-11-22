@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Cyberpunk Toxicity Analyzer & Rewriter</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#14002e;
+    --bg2:#002a6b;
+    --neon1:#7b2cff;
+    --neon2:#00d4ff;
+    --card:#0b0b12cc;
+    --glass: rgba(255,255,255,0.04);
+    --accent: #00ffd1;
+  }
+  html,body{height:100%;margin:0;font-family:"Inter",system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:linear-gradient(135deg,var(--bg1),var(--bg2));-webkit-font-smoothing:antialiased;color:#e6f7ff;}
+  .wrapper{max-width:980px;margin:36px auto;padding:24px;}
+  .panel{
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+    border-radius:16px;
+    padding:20px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+    display:grid;grid-template-columns: 1fr 360px; gap:20px;
+    border: 1px solid rgba(255,255,255,0.04);
+    position:relative;
+    overflow:hidden;
+  }
+  /* subtle gradient glow decoration */
+  .panel:before{content:"";position:absolute;left:-120px;top:-120px;width:420px;height:420px;border-radius:50%;background: radial-gradient(circle at 30% 30%, rgba(123,44,255,0.22), transparent 30%);filter:blur(40px);pointer-events:none}
+  .panel:after{content:"";position:absolute;right:-120px;bottom:-120px;width:420px;height:420px;border-radius:50%;background: radial-gradient(circle at 70% 70%, rgba(0,212,255,0.14), transparent 30%);filter:blur(40px);pointer-events:none}
+
+  h1{margin:0 0 8px;font-weight:700;color:white;letter-spacing:0.6px;}
+  .subtitle{font-size:13px;color:#9fdcff;margin-bottom:12px;}
+
+  /* input area */
+  textarea#commentInput{
+    width:100%;height:220px;border-radius:12px;padding:14px;font-size:16px;resize:vertical;
+    background:transparent;border:2px solid rgba(255,255,255,0.06);color:#eaffff;outline:none;
+    box-shadow: 0 0 0 4px rgba(123,44,255,0.02);
+    transition: box-shadow .18s, border-color .18s, transform .08s;
+  }
+  textarea#commentInput:focus{
+    border-color:rgba(123,44,255,0.95);
+    box-shadow: 0 0 18px rgba(123,44,255,0.28), 0 6px 30px rgba(0,0,0,0.5);
+    transform: translateY(-1px);
+  }
+
+  /* neon glowing outline for boxes */
+  .neonBox{
+    border-radius:12px;padding:12px;border:1px solid rgba(255,255,255,0.04);
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+  }
+  .neonBox.glow{
+    box-shadow: 0 0 22px rgba(0,212,255,0.06), inset 0 1px 0 rgba(255,255,255,0.02);
+    border: 1px solid rgba(0,212,255,0.12);
+  }
+
+  /* buttons: cyber rounded */
+  .controls {display:flex;gap:12px;align-items:center;margin-top:10px;}
+  .btn {
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+    color:#eaffff;padding:10px 18px;border-radius:28px;border:1px solid rgba(255,255,255,0.06);
+    cursor:pointer;font-weight:700;letter-spacing:0.4px;box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+    transition:all .16s; position:relative;
+  }
+  .btn.neon{
+    border: 1px solid rgba(0,255,209,0.12);
+    text-shadow:0 0 8px rgba(0,255,209,0.08);
+  }
+  .btn.neon:hover{
+    transform:translateY(-4px); box-shadow: 0 14px 36px rgba(0,216,255,0.12), 0 0 28px rgba(123,44,255,0.06);
+  }
+
+  /* right column - gauge + summary */
+  .sidebar{padding:8px 6px;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:flex-start}
+  .gauge{width:240px;height:240px;display:flex;align-items:center;justify-content:center;position:relative;}
+  .gauge svg{transform:rotate(-90deg);}
+  .gauge .centerText{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#eaffff;}
+  .centerText .num{font-size:34px;font-weight:800;}
+  .centerText .label{font-size:12px;color:#9fdcff;margin-top:6px;}
+
+  .list {width:100%;background:linear-gradient(180deg, rgba(0,0,0,0.16), rgba(255,255,255,0.01));padding:12px;border-radius:10px;font-size:14px;color:#dff6ff;overflow:auto;max-height:200px;border:1px solid rgba(255,255,255,0.03)}
+  .tag{display:inline-block;padding:6px 10px;border-radius:999px;background:linear-gradient(90deg,var(--neon1),var(--neon2));color:#071426;margin-right:8px;margin-bottom:8px;font-weight:700;font-size:12px}
+
+  .sectionTitle{font-size:13px;color:#9fdcff;margin-bottom:8px;}
+  .originalBox, .softBox{padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.03);color:#e6fbff}
+
+  footer{margin-top:18px;color:#9fdcff;font-size:13px;opacity:0.9}
+  /* responsive */
+  @media (max-width:900px){.panel{grid-template-columns:1fr;}.sidebar{order:2}}
+</style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="panel">
+      <div>
+        <h1>Cyberpunk Toxicity Analyzer & Cool Rewriter</h1>
+        <div class="subtitle">Neon UI • Score + heavy dictionary • emoji & caps detection • circle gauge</div>
+
+        <div class="neonBox">
+          <textarea id="commentInput" placeholder="Paste a comment here — example: &quot;You and your kind are a disgrace, go back to your country&quot;"></textarea>
+          <div class="controls">
+            <button class="btn neon" id="analyzeBtn">ANALYZE & SOFTEN</button>
+            <button class="btn" id="copyBtn">COPY SOFTENED</button>
+            <button class="btn" id="clearBtn">CLEAR</button>
+          </div>
+        </div>
+
+        <div style="margin-top:14px;">
+          <div class="sectionTitle">Detected replacements (preview)</div>
+          <div class="list" id="replPreview">No analysis yet — press ANALYZE.</div>
+        </div>
+
+        <div style="margin-top:12px; display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+          <div>
+            <div class="sectionTitle">Original</div>
+            <div class="originalBox" id="origBox">—</div>
+          </div>
+          <div>
+            <div class="sectionTitle">Cooler version</div>
+            <div class="softBox" id="softBox">—</div>
+          </div>
+        </div>
+
+        <footer>Screenshot (you uploaded): <span style="color:#cfefff">/mnt/data/A0B77711-F52B-46DB-A11E-A7DA116CD216.jpeg</span></footer>
+      </div>
+
+      <aside class="sidebar">
+        <div style="width:100%;text-align:center">
+          <div class="gauge" id="gaugeWrap">
+            <!-- SVG gauge will be injected -->
+          </div>
+          <div style="margin-top:8px;text-align:center;color:#9fdcff;font-size:13px">Toxicity interpretation: <span id="gaugeLabel" style="font-weight:800;color:#eaffff">—</span></div>
+        </div>
+
+        <div style="width:100%;">
+          <div class="sectionTitle">Detected Categories</div>
+          <div id="catTags" style="min-height:40px"></div>
+        </div>
+
+        <div style="width:100%;">
+          <div class="sectionTitle">Detected words & counts</div>
+          <div id="counts" class="list">—</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+/* ---------------------------
+  Dictionary (expanded 100+)
+   - categories with many phrases and single words
+----------------------------*/
+const DICT = {
+  curse: [
+    "fuck","fuck off","fucking","fucked","stfu","shit","shithead","kys","kill yourself","die","rot","burn","choke",
+    "motherfucker","dumbass","asshole","prick","jerkoff","bastard","twat","douche","shut up","shut the hell up"
+  ],
+  hate: [
+    "disgusting","trash","garbage","worthless","pathetic","degenerate","scum","filth","dogwater","mid","trash-tier",
+    "not worth","garbage tier"
+  ],
+  genz: [
+    "cringe","basic","pick-me","npc","goofy","goofy ahh","ratio","l + ratio","cope","seethe","maldeing","malding","cope harder",
+    "no maidens","stay mad","cry about it","skill issue","ez clap","uninstall","washed","delulu","braindead","cornball",
+    "bozo","clown","clownish","karen","karen energy","ok boomer","simp","simping","cheugy","no cap","bet","flex"
+  ],
+  misogyny: [
+    "thot","femoid","slut","hoe","pick-me girl","you belong in the kitchen","dumb girl","feminazi","bimbo","e-girl trash"
+  ],
+  politics: [
+    "snowflake","libtard","maga rat","trump cult","woke freak","anti-woke clown","blue-haired freak","npc liberal","npc republican",
+    "conservative nut","leftist scum","rightist scum","commie","fascist","trump lover","liberal tears"
+  ],
+  racism: [
+    "go back to your country","you people","illegal","foreign trash","uncivilized","barbarian","rat people","terrorist vibes",
+    "monkey behavior","sand creature","go back home","not our kind","outsider"
+  ],
+  gaming: [
+    "bot","npc","get good","get clapped","ez","ezpz","report hacker","trash player","dogwater","uninstall","boosted","hackers"
+  ],
+  sexual: [
+    "kys kid","go die","i hope you die","kill yourself lol"
+  ],
+  keyboard_smash: [
+    "sksksk","asdlfkj","asdfghjkl","kys lmao","lmao kys"
+  ]
+};
+
+/* replacements (cooler) - large but not exhaustive */
+const REPL = {
+  "fuck":"forget it","fuck off":"leave me be","fucking":"very","shit":"bad","shithead":"rough person",
+  "kys":"seek help","kill yourself":"seek help","die":"please stop","dumbass":"confused person","asshole":"rude person",
+  "prick":"person","bastard":"troubled person","twat":"person","douche":"person","stfu":"be quiet","shut up":"please be quiet",
+  "disgusting":"unpleasant","trash":"not good","garbage":"low quality","worthless":"not valuable","pathetic":"sad",
+  "degenerate":"problematic","scum":"unkind person","filth":"unclean behavior","dogwater":"low skill","mid":"average",
+  "cringe":"unusual","basic":"simple","npc":"person","goofy":"silly","clown":"show-off","bozo":"silly person","karen":"complainer",
+  "simp":"overly eager","pick-me":"attention-seeker","thot":"person","hoe":"person","slut":"person","woke":"aware",
+  "snowflake":"sensitive person","libtard":"political critic","maga rat":"political supporter","monkey":"animalistic term",
+  "bot":"automated account","ez":"easy","get good":"improve skills","uninstall":"take a break","lmao":"haha"
+};
+
+/* toxic emojis */
+const EMOJIS = ["💀","🤡","🤮","🖕","👎","😭","😂","🤣","😡","🤬"];
+
+/* helper escape for regex */
+function escapeRegex(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
+
+/* build phrase list and single word list (sorted by length desc for phrase priority) */
+let phraseList = [];
+let singleList = [];
+for (let cat in DICT){
+  DICT[cat].forEach(item=>{
+    if (item.split(" ").length>1) phraseList.push({text:item,cat});
+    else singleList.push({text:item,cat});
+  });
+}
+phraseList.sort((a,b)=>b.text.length - a.text.length);
+
+/* main analyze function */
+function analyze(){
+  const input = document.getElementById('commentInput');
+  let raw = input.value || "";
+  const lower = raw.toLowerCase();
+  if (!lower.trim()) return;
+
+  // base counts
+  let totalWords = (lower.match(/\b\w+\b/g) || []).length || 1;
+
+  // detection objects
+  let detected = {}; // word -> {count, cats}
+  let catsFound = new Set();
+  let toxicScore = 0;
+
+  // 1) detect multi-word phrases first
+  let working = lower;
+  phraseList.forEach(p=>{
+    const rx = new RegExp(escapeRegex(p.text), 'gi');
+    const matches = working.match(rx);
+    if (matches){
+      matches.forEach(m=>{
+        const key = p.text.toLowerCase();
+        detected[key] = detected[key] ? {...detected[key], count: detected[key].count+1} : {count:1, cats:[p.cat]};
+        catsFound.add(p.cat);
+        toxicScore += 18; // phrase weight
+      });
+      // remove them from working copy to avoid double counting single parts (replace by spaces)
+      working = working.replace(rx, match => ' '.repeat(match.length));
+    }
+  });
+
+  // 2) detect single-word tokens (exact whole words)
+  singleList.forEach(s=>{
+    const rx = new RegExp('\\b'+escapeRegex(s.text)+'\\b','gi');
+    const matches = lower.match(rx);
+    if (matches){
+      const key = s.text.toLowerCase();
+      detected[key] = detected[key] ? {...detected[key], count: detected[key].count + matches.length} : {count:matches.length, cats:[s.cat]};
+      catsFound.add(s.cat);
+      toxicScore += 12 * matches.length; // each single word weight
+    }
+  });
+
+  // 3) emoji detection
+  EMOJIS.forEach(e=>{
+    if (lower.includes(e)) {
+      detected[e] = detected[e] ? {...detected[e], count: detected[e].count+1} : {count:1, cats:['emoji']};
+      catsFound.add('emoji');
+      toxicScore += 10;
+    }
+  });
+
+  // 4) CAPS LOCK boost (many capitals)
+  const capsWords = (raw.match(/\b[A-Z]{2,}\b/g) || []).length;
+  if (capsWords > 0){
+    toxicScore += Math.min(15, capsWords * 4);
+    if (capsWords) catsFound.add('caps');
+  }
+
+  // 5) keyboard-smash detection (long sequences of consonants)
+  const smash = lower.match(/([a-z])\1{3,}/) || lower.match(/[^a-z0-9\s]{4,}/);
+  if (smash) { toxicScore += 8; catsFound.add('smash'); }
+
+  // 6) limit score 0-100
+  if (toxicScore > 100) toxicScore = 100;
+  if (toxicScore < 0) toxicScore = 0;
+
+  // 7) generate cool rewrite - do replacements but preserve capitalization pattern
+  let cooled = raw;
+  // phrase replacements first (longer phrase keys)
+  for (let p of phraseList){
+    const rx = new RegExp(escapeRegex(p.text), 'gi');
+    cooled = cooled.replace(rx, (m)=> preserveCaseReplace(m, (REPL_LOOKUP(p.text) || p.text)));
+  }
+  // word replacements
+  for (let key in REPL){
+    const rx = new RegExp('\\b'+escapeRegex(key)+'\\b','gi');
+    cooled = cooled.replace(rx, (m)=> preserveCaseReplace(m, REPL[key]));
+  }
+
+  // 8) prepare UI output
+  renderResults({raw,cooled,detected,toxicScore,catsFound,totalWords});
+}
+
+/* helper to preserve capitalization of matched chunk */
+function preserveCaseReplace(match, repl){
+  if (!match) return repl;
+  // if all upper
+  if (match === match.toUpperCase()) return repl.toUpperCase();
+  // if first char uppercase
+  if (match[0] === match[0].toUpperCase()) return repl.charAt(0).toUpperCase() + repl.slice(1);
+  return repl;
+}
+
+/* REPL lookup for phrases -> try REPL map or fallback to shorter phrase*/
+function REPL_LOOKUP(phrase){
+  // try exact phrase key in REPL
+  if (REPL[phrase]) return REPL[phrase];
+  // else try join words mapping
+  const parts = phrase.split(' ');
+  let out = parts.map(p => REPL[p] || p).join(' ');
+  return out;
+}
+
+/* render results to DOM */
+function renderResults({raw,cooled,detected,toxicScore,catsFound,totalWords}){
+  // gauge
+  renderGauge(toxicScore);
+
+  // label
+  const labelEl = document.getElementById('gaugeLabel');
+  if (toxicScore === 0) labelEl.textContent = "None";
+  else if (toxicScore <= 15) labelEl.textContent = "Very Low";
+  else if (toxicScore <= 35) labelEl.textContent = "Low";
+  else if (toxicScore <= 60) labelEl.textContent = "Medium";
+  else labelEl.textContent = "High";
+
+  // categories tags
+  const catDiv = document.getElementById('catTags');
+  catDiv.innerHTML = '';
+  [...catsFound].forEach(c=>{
+    const span = document.createElement('span'); span.className='tag'; span.textContent = c; catDiv.appendChild(span);
+  });
+
+  // counts
+  const counts = document.getElementById('counts');
+  counts.innerHTML = '';
+  if (Object.keys(detected).length === 0) counts.innerHTML = '<div style="color:#9fdcff">No toxic matches found</div>';
+  else {
+    for (let k in detected){
+      const row = document.createElement('div');
+      row.style.display='flex'; row.style.justifyContent='space-between'; row.style.padding='6px 0';
+      const left = document.createElement('div'); left.textContent = k; left.style.fontWeight=700;
+      const mid = document.createElement('div'); mid.textContent = 'x'+detected[k].count;
+      const right = document.createElement('div'); right.textContent = (REPL[k] || REPL_LOOKUP(k) || '—'); right.style.color='#cfefff';
+      row.appendChild(left); row.appendChild(mid); row.appendChild(right);
+      counts.appendChild(row);
+    }
+  }
+
+  // preview replacements
+  const preview = document.getElementById('replPreview');
+  preview.innerHTML = '';
+  const keys = Object.keys(REPL).slice(0,40);
+  preview.innerHTML = keys.map(k=>`<div style="display:inline-block;padding:6px 8px;border-radius:8px;background:linear-gradient(90deg, rgba(123,44,255,0.12), rgba(0,212,255,0.08));margin:6px;margin-right:6px;font-weight:700">${k} → ${REPL[k]}</div>`).join('');
+
+  // original & cooled
+  document.getElementById('origBox').textContent = raw;
+  document.getElementById('softBox').textContent = cooled;
+
+  // copy btn
+  document.getElementById('copyBtn').onclick = ()=> {
+    navigator.clipboard.writeText(cooled).then(()=>{ alert('Cooled version copied to clipboard'); });
+  };
+}
+
+/* circle gauge renderer */
+function renderGauge(pct){
+  const wrap = document.getElementById('gaugeWrap');
+  const size = 240;
+  const stroke = 16;
+  const radius = (size - stroke)/2;
+  const circumference = 2*Math.PI*radius;
+  const offset = circumference * (1 - pct/100);
+
+  const color = pct>60 ? '#ff3b3b' : pct>35 ? '#ffb86b' : '#3bffb2';
+  const svg = `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <defs>
+        <linearGradient id="g1" x1="0" x2="1">
+          <stop offset="0" stop-color="${color}" stop-opacity="0.9"/>
+          <stop offset="1" stop-color="#7b2cff" stop-opacity="0.9"/>
+        </linearGradient>
+      </defs>
+      <circle cx="${size/2}" cy="${size/2}" r="${radius}" stroke="rgba(255,255,255,0.03)" stroke-width="${stroke}" fill="none"/>
+      <circle cx="${size/2}" cy="${size/2}" r="${radius}" stroke="url(#g1)" stroke-width="${stroke}" stroke-linecap="round"
+        fill="none" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" style="transition:stroke-dashoffset 800ms ease, stroke 300ms ease; filter:drop-shadow(0 6px 20px rgba(123,44,255,0.12))"/>
+    </svg>
+    <div class="centerText" style="position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;flex-direction:column;">
+      <div class="num" style="font-size:34px;color:${color}">${Math.round(pct)}%</div>
+      <div class="label" style="color:#9fdcff;font-size:12px">toxicity</div>
+    </div>
+  `;
+  wrap.innerHTML = svg;
+}
+
+/* connect analyze button */
+document.getElementById('analyzeBtn').addEventListener('click', analyze);
+document.getElementById('clearBtn').addEventListener('click', ()=>{ document.getElementById('commentInput').value=''; document.getElementById('output').innerHTML=''; document.getElementById('replPreview').innerHTML='No analysis yet — press ANALYZE.'; document.getElementById('counts').innerHTML='—'; document.getElementById('catTags').innerHTML=''; document.getElementById('origBox').textContent='—'; document.getElementById('softBox').textContent='—'; renderGauge(0); document.getElementById('gaugeLabel').textContent='—'; });
+
+/* initial gauge 0 */
+renderGauge(0);
+
+</script>
+</body>
+</html>
